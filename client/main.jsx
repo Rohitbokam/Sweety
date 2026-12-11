@@ -98,8 +98,7 @@ function Journal({ session, onSignOut }) {
     event.preventDefault();
     const reading = Object.fromEntries(new FormData(event.currentTarget));
     change(async () => {
-      if (editing) await request('/readings/' + editing.id, 'PUT', reading);
-      else await request('/readings', 'POST', reading);
+      await request(editing ? '/readings/' + editing.id : '/readings', editing ? 'PUT' : 'POST', reading);
       setDate(reading.date);
       resetForm();
     });
