@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sweety | Sample-data demo</title>
+<style>
+body { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; background: #f8faf9; color: #172722; font: 1rem/1.5 system-ui, sans-serif; }
+h1, h2 { line-height: 1.25; }
+label { display: block; margin: 0.6rem 0; }
+label input, label select { display: block; }
+input, select, button { padding: 0.32rem 0.55rem; border: 1px solid #a6b6af; border-radius: 0.25rem; background: white; color: inherit; font: inherit; }
+button { cursor: pointer; margin-right: 0.35rem; }
+button:hover { background: #e5efe9; }
+:focus-visible { outline: 2px solid #2b6d55; outline-offset: 2px; }
+li { margin: 0.45rem 0; }
+[role="alert"] { color: #a12518; }
+</style>
+</head>
+<body>
+<main>
+<h1>Sweety</h1>
+<p><strong>Sample-data demo.</strong> This browser-only preview has no accounts or database. Try made-up values only. Changes reset when you refresh.</p>
+<p><a href="https://github.com/Rohitbokam/Sweety">Full app and setup instructions</a></p>
+<h2>Add or edit a reading</h2>
+<form id="reading-form">
+  <label>Reading date<input name="date" type="date" required></label>
+  <label>Time slot<select name="slot">
+    <option value="fasting">Morning (fasting)</option><option value="breakfast">After breakfast</option>
+    <option value="lunch">After lunch</option><option value="dinner">After dinner</option>
+  </select></label>
+  <label>Glucose (mg/dL)<input name="value" type="number" min="40" max="600" step="1" required></label>
+  <button id="save">Add reading</button><button id="cancel" type="button" hidden>Cancel</button>
+  <p id="error" role="alert"></p>
+</form>
+<h2>Reports</h2>
+<label>Report date<input id="report-date" type="date"></label>
+<ul id="reports"></ul>
+<h2>Daily readings</h2>
+<ul id="daily"></ul>
+</main>
+<script>
+const form = document.querySelector('#reading-form');
+const reportDate = document.querySelector('#report-date');
+const reports = document.querySelector('#reports');
+const daily = document.querySelector('#daily');
+const error = document.querySelector('#error');
+const save = document.querySelector('#save');
+const cancel = document.querySelector('#cancel');
+const slots = { fasting: 'Morning (fasting)', breakfast: 'After breakfast', lunch: 'After lunch', dinner: 'After dinner' };
+const today = new Intl.DateTimeFormat('en-CA', { dateStyle: 'short' }).format(new Date());
+const readings = [{ id: 1, date: today, slot: 'fasting', value: 105 }, { id: 2, date: today, slot: 'lunch', value: 131 }];
+let nextId = 3;
+let editingId = null;
+form.elements.date.value = reportDate.value = today;
+form.elements.date.max = reportDate.max = today;
+
+function resetForm() {
+  form.reset();
+  form.elements.date.value = reportDate.value || today;
+  editingId = null;
+  save.textContent = 'Add reading';
+  cancel.hidden = true;
+  error.textContent = '';
+}
+
+function render() {
+  const date = reportDate.value || today;
+  const monthStart = date.slice(0, 7) + '-01';
+  const previous = new Date(monthStart + 'T00:00:00Z');
+  previous.setUTCDate(0);
+  const previousEnd = previous.toISOString().slice(0, 10);
+  reports.replaceChildren();
+  for (const [name, start, end] of [['Daily', date, date], ['Month to date', monthStart, date],
+    ['Previous month', previousEnd.slice(0, 7) + '-01', previousEnd]]) {
+    const values = readings.filter(row => row.date >= start && row.date <= end).map(row => row.value);
+    const li = document.createElement('li');
+    const average = values.length ? values.reduce((total, value) => total + value, 0) / values.length : null;
+    li.textContent = name + ' (' + (start === end ? start : start + ' to ' + end) + '): ' +
+      (values.length ? values.length + ' · Low ' + Math.min(...values) + ' · High ' + Math.max(...values) +
+        ' · Average ' + average.toFixed(1) + ' mg/dL' : 'No readings.');
+    reports.append(li);
+  }
+  daily.replaceChildren();
+  for (const slot of Object.keys(slots)) {
+    const row = readings.find(reading => reading.date === date && reading.slot === slot);
+    if (!row) continue;
+    const li = document.createElement('li');
+    li.textContent = slots[slot] + ': ' + row.value + ' mg/dL ';
+    const edit = document.createElement('button');
+    edit.textContent = 'Edit';
+    edit.setAttribute('aria-label', 'Edit ' + slots[slot]);
+    edit.onclick = () => {
+      editingId = row.id;
+      form.elements.date.value = row.date;
+      form.elements.slot.value = row.slot;
+      form.elements.value.value = row.value;
+      save.textContent = 'Save changes';
+      cancel.hidden = false;
+      error.textContent = '';
+      form.elements.value.focus();
+    };
+    const remove = document.createElement('button');
+    remove.textContent = 'Delete';
+    remove.setAttribute('aria-label', 'Delete ' + slots[slot]);
+    remove.onclick = () => {
+      if (!confirm('Delete this sample reading?')) return;
+      readings.splice(readings.indexOf(row), 1);
+      if (editingId === row.id) resetForm();
+      render();
+    };
+    li.append(edit, remove);
+    daily.append(li);
+  }
+  if (!daily.children.length) {
+    const empty = document.createElement('li');
+    empty.textContent = 'No readings for this day.';
+    daily.append(empty);
+  }
+}
+
+form.onsubmit = event => {
+  event.preventDefault();
+  const data = new FormData(form);
+  const date = data.get('date'), slot = data.get('slot'), value = Number(data.get('value'));
+  if (readings.some(row => row.id !== editingId && row.date === date && row.slot === slot)) {
+    error.textContent = 'This time slot already has a reading for that date.';
+    return;
+  }
+  if (editingId !== null) Object.assign(readings.find(row => row.id === editingId), { date, slot, value });
+  else readings.push({ id: nextId++, date, slot, value });
+  reportDate.value = date;
+  resetForm();
+  render();
+};
+reportDate.onchange = () => { resetForm(); render(); };
+cancel.onclick = resetForm;
+render();
+</script>
+</body>
+</html>
