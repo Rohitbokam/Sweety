@@ -39,24 +39,29 @@ li { margin: 0.45rem 0; }
 <h2>Daily readings</h2>
 <ul id="daily"></ul>
 </main>
-<script>
-const form = document.querySelector('#reading-form');
-const reportDate = document.querySelector('#report-date');
-const reports = document.querySelector('#reports');
-const daily = document.querySelector('#daily');
-const error = document.querySelector('#error');
-const save = document.querySelector('#save');
-const cancel = document.querySelector('#cancel');
-const slots = Array.from(form.elements.slot.options);
+<script type="module">
+import { dateRanges, readingStats } from './reports.js';
+
+const labels = { daily: 'Daily', monthToDate: 'Month to date', previousMonth: 'Previous month' };
+const byId = id => document.getElementById(id);
+const form = byId('reading-form');
+const fields = form.elements;
+const reportDate = byId('report-date');
+const reports = byId('reports');
+const daily = byId('daily');
+const error = byId('error');
+const save = byId('save');
+const cancel = byId('cancel');
+const slots = Array.from(fields.slot.options);
 const today = new Intl.DateTimeFormat('en-CA', { dateStyle: 'short' }).format(new Date());
 const readings = [{ date: today, slot: 'fasting', value: 105 }, { date: today, slot: 'lunch', value: 131 }];
 let editing = null;
-form.elements.date.value = reportDate.value = today;
-form.elements.date.max = reportDate.max = today;
+fields.date.value = reportDate.value = today;
+fields.date.max = reportDate.max = today;
 
 function resetForm() {
   form.reset();
-  form.elements.date.value = reportDate.value || today;
+  fields.date.value = reportDate.value || today;
   editing = null;
   save.textContent = 'Add reading';
   cancel.hidden = true;
@@ -79,18 +84,13 @@ function action(label, slot, run) {
 
 function render() {
   const date = reportDate.value || today;
-  const monthStart = date.slice(0, 7) + '-01';
-  const previous = new Date(monthStart + 'T00:00:00Z');
-  previous.setUTCDate(0);
-  const previousEnd = previous.toISOString().slice(0, 10);
   reports.replaceChildren();
-  for (const [name, start, end] of [['Daily', date, date], ['Month to date', monthStart, date],
-    ['Previous month', previousEnd.slice(0, 7) + '-01', previousEnd]]) {
+  for (const [key, [start, end]] of Object.entries(dateRanges(date))) {
     const values = readings.filter(row => row.date >= start && row.date <= end).map(row => row.value);
-    const average = values.length ? values.reduce((total, value) => total + value, 0) / values.length : null;
-    reports.append(item(name + ' (' + (start === end ? start : start + ' to ' + end) + '): ' +
-      (values.length ? values.length + ' · Low ' + Math.min(...values) + ' · High ' + Math.max(...values) +
-        ' · Average ' + average.toFixed(1) + ' mg/dL' : 'No readings.')));
+    const { count, lowest, highest, average } = readingStats(values);
+    const period = start === end ? start : start + ' to ' + end;
+    reports.append(item(labels[key] + ' (' + period + '): ' + (count ?
+      `${count} · Low ${lowest} · High ${highest} · Average ${average.toFixed(1)} mg/dL` : 'No readings.')));
   }
   daily.replaceChildren();
   for (const { value: slot, text } of slots) {
@@ -99,13 +99,13 @@ function render() {
     const li = item(text + ': ' + row.value + ' mg/dL ');
     li.append(action('Edit', text, () => {
       editing = row;
-      form.elements.date.value = row.date;
-      form.elements.slot.value = row.slot;
-      form.elements.value.value = row.value;
+      fields.date.value = row.date;
+      fields.slot.value = row.slot;
+      fields.value.value = row.value;
       save.textContent = 'Save changes';
       cancel.hidden = false;
       error.textContent = '';
-      form.elements.value.focus();
+      fields.value.focus();
     }), action('Delete', text, () => {
       if (!confirm('Delete this sample reading?')) return;
       readings.splice(readings.indexOf(row), 1);
