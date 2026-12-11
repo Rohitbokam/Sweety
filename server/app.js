@@ -11,7 +11,7 @@ const maxAge = 12 * 60 * 60 * 1000;
 const digest = token => createHash('sha256').update(token).digest('hex');
 const publicUser = ({ id, name, email }) => ({ id, name, email });
 const columns = "id, to_char(reading_date,'YYYY-MM-DD') AS date, slot, value";
-const slotOrder = "CASE slot WHEN 'fasting' THEN 0 WHEN 'breakfast' THEN 1 WHEN 'lunch' THEN 2 ELSE 3 END";
+const slotOrder = "array_position(ARRAY['fasting','breakfast','lunch','dinner'], slot)";
 const emailOf = value => typeof value === 'string' ? value.trim().toLowerCase() : '';
 const validPassword = value => typeof value === 'string' && value.length >= 8 && Buffer.byteLength(value) <= 72;
 const badLogin = () => new InputError('Email or password is incorrect.', 401);
@@ -93,7 +93,8 @@ export function createApp({ pool, origin = 'http://localhost:5173', timeZone = '
   });
   app.get('/api/me', requireUser, (req, res) => res.json({ user: publicUser(req.user), today: isoToday(timeZone) }));
 
-  async function saveReading(req, res, update) {
+  async function saveReading(req, res) {
+    const update = req.method === 'PUT';
     const entry = parseReading(req.body, isoToday(timeZone));
     const values = [entry.date, entry.slot, entry.value, req.user.id];
     const sql = update
@@ -109,8 +110,8 @@ export function createApp({ pool, origin = 'http://localhost:5173', timeZone = '
       throw new InputError('You already have a reading for ' + slots[entry.slot] + ' on this date.', 409);
     }
   }
-  app.post('/api/readings', requireUser, (req, res) => saveReading(req, res, false));
-  app.put('/api/readings/:id', requireUser, (req, res) => saveReading(req, res, true));
+  app.post('/api/readings', requireUser, saveReading);
+  app.put('/api/readings/:id', requireUser, saveReading);
   app.delete('/api/readings/:id', requireUser, async (req, res) => {
     const { rowCount } = await pool.query('DELETE FROM readings WHERE user_id=$1 AND id=$2', [req.user.id, readingId(req)]);
     if (!rowCount) throw new InputError('Reading not found.', 404);
