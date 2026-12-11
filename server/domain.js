@@ -1,3 +1,5 @@
+import { dateRanges, readingStats } from '../docs/reports.js';
+
 export const slots = Object.freeze({
   fasting: 'Morning (fasting)', breakfast: 'After breakfast',
   lunch: 'After lunch', dinner: 'After dinner',
@@ -37,16 +39,7 @@ export function parseReading(body, today = isoToday()) {
 
 export function reportRanges(date) {
   if (!validDate(date)) throw new InputError('Choose a valid date.');
-  const monthStart = date.slice(0, 7) + '-01';
-  const lastDay = new Date(monthStart + 'T00:00:00Z');
-  lastDay.setUTCDate(0);
-  const last = lastDay.toISOString().slice(0, 10);
-  return { daily: [date, date], monthToDate: [monthStart, date], previousMonth: [last.slice(0, 7) + '-01', last] };
+  return dateRanges(date);
 }
 
-export function summarize(values) {
-  if (!values.length) return { count: 0, highest: null, lowest: null, average: null };
-  const total = values.reduce((sum, value) => sum + value, 0);
-  return { count: values.length, highest: Math.max(...values), lowest: Math.min(...values),
-    average: Math.round(total * 10 / values.length) / 10 };
-}
+export const summarize = values => readingStats(values, true);
