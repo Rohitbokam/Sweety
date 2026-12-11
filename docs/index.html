@@ -47,21 +47,34 @@ const daily = document.querySelector('#daily');
 const error = document.querySelector('#error');
 const save = document.querySelector('#save');
 const cancel = document.querySelector('#cancel');
-const slots = { fasting: 'Morning (fasting)', breakfast: 'After breakfast', lunch: 'After lunch', dinner: 'After dinner' };
+const slots = Array.from(form.elements.slot.options);
 const today = new Intl.DateTimeFormat('en-CA', { dateStyle: 'short' }).format(new Date());
-const readings = [{ id: 1, date: today, slot: 'fasting', value: 105 }, { id: 2, date: today, slot: 'lunch', value: 131 }];
-let nextId = 3;
-let editingId = null;
+const readings = [{ date: today, slot: 'fasting', value: 105 }, { date: today, slot: 'lunch', value: 131 }];
+let editing = null;
 form.elements.date.value = reportDate.value = today;
 form.elements.date.max = reportDate.max = today;
 
 function resetForm() {
   form.reset();
   form.elements.date.value = reportDate.value || today;
-  editingId = null;
+  editing = null;
   save.textContent = 'Add reading';
   cancel.hidden = true;
   error.textContent = '';
+}
+
+function item(text) {
+  const li = document.createElement('li');
+  li.textContent = text;
+  return li;
+}
+
+function action(label, slot, run) {
+  const button = document.createElement('button');
+  button.textContent = label;
+  button.setAttribute('aria-label', label + ' ' + slot);
+  button.onclick = run;
+  return button;
 }
 
 function render() {
@@ -74,24 +87,18 @@ function render() {
   for (const [name, start, end] of [['Daily', date, date], ['Month to date', monthStart, date],
     ['Previous month', previousEnd.slice(0, 7) + '-01', previousEnd]]) {
     const values = readings.filter(row => row.date >= start && row.date <= end).map(row => row.value);
-    const li = document.createElement('li');
     const average = values.length ? values.reduce((total, value) => total + value, 0) / values.length : null;
-    li.textContent = name + ' (' + (start === end ? start : start + ' to ' + end) + '): ' +
+    reports.append(item(name + ' (' + (start === end ? start : start + ' to ' + end) + '): ' +
       (values.length ? values.length + ' · Low ' + Math.min(...values) + ' · High ' + Math.max(...values) +
-        ' · Average ' + average.toFixed(1) + ' mg/dL' : 'No readings.');
-    reports.append(li);
+        ' · Average ' + average.toFixed(1) + ' mg/dL' : 'No readings.')));
   }
   daily.replaceChildren();
-  for (const slot of Object.keys(slots)) {
+  for (const { value: slot, text } of slots) {
     const row = readings.find(reading => reading.date === date && reading.slot === slot);
     if (!row) continue;
-    const li = document.createElement('li');
-    li.textContent = slots[slot] + ': ' + row.value + ' mg/dL ';
-    const edit = document.createElement('button');
-    edit.textContent = 'Edit';
-    edit.setAttribute('aria-label', 'Edit ' + slots[slot]);
-    edit.onclick = () => {
-      editingId = row.id;
+    const li = item(text + ': ' + row.value + ' mg/dL ');
+    li.append(action('Edit', text, () => {
+      editing = row;
       form.elements.date.value = row.date;
       form.elements.slot.value = row.slot;
       form.elements.value.value = row.value;
@@ -99,36 +106,27 @@ function render() {
       cancel.hidden = false;
       error.textContent = '';
       form.elements.value.focus();
-    };
-    const remove = document.createElement('button');
-    remove.textContent = 'Delete';
-    remove.setAttribute('aria-label', 'Delete ' + slots[slot]);
-    remove.onclick = () => {
+    }), action('Delete', text, () => {
       if (!confirm('Delete this sample reading?')) return;
       readings.splice(readings.indexOf(row), 1);
-      if (editingId === row.id) resetForm();
+      if (editing === row) resetForm();
       render();
-    };
-    li.append(edit, remove);
+    }));
     daily.append(li);
   }
-  if (!daily.children.length) {
-    const empty = document.createElement('li');
-    empty.textContent = 'No readings for this day.';
-    daily.append(empty);
-  }
+  if (!daily.children.length) daily.append(item('No readings for this day.'));
 }
 
 form.onsubmit = event => {
   event.preventDefault();
   const data = new FormData(form);
   const date = data.get('date'), slot = data.get('slot'), value = Number(data.get('value'));
-  if (readings.some(row => row.id !== editingId && row.date === date && row.slot === slot)) {
+  if (readings.some(row => row !== editing && row.date === date && row.slot === slot)) {
     error.textContent = 'This time slot already has a reading for that date.';
     return;
   }
-  if (editingId !== null) Object.assign(readings.find(row => row.id === editingId), { date, slot, value });
-  else readings.push({ id: nextId++, date, slot, value });
+  if (editing) Object.assign(editing, { date, slot, value });
+  else readings.push({ date, slot, value });
   reportDate.value = date;
   resetForm();
   render();
