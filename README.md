@@ -1,8 +1,8 @@
 # Sweety
 
-A small glucose tracker with React, Express, and PostgreSQL. Use demo data only.
+Sweety is a small app for logging blood glucose before breakfast and after meals. You can edit or delete readings and see the count, lowest and highest readings, and average for a day, the month so far, or the previous month. The full app uses React, Express, and PostgreSQL.
 
-The GitHub Pages version is a sample-data preview. It does not run the server or save to a database.
+[Try the live demo on GitHub Pages](https://rohitbokam.github.io/Sweety/). It starts with sample readings and resets when you refresh. Use made-up values only.
 
 ## Setup
 
